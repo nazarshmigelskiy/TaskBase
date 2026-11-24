@@ -1,5 +1,8 @@
 package ru.taskbase.task.importer;
 
+import jakarta.persistence.Entity;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,18 +14,30 @@ import ru.taskbase.theme.repository.ThemeRepository;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 
 @Service
 @RequiredArgsConstructor
 public class TaskImportServiceImpl implements TaskImportService{
     private final ThemeRepository themeRepository;
     private final TaskRepository taskRepository;
+    @PersistenceContext
+    private EntityManager entityManager;
 
 
     @Override
     @Transactional
-    public List<Task> importTasks(List<ExcelTaskRow> excelTaskRows) {
+    public OptionalInt importTasks(String fileHash, List<ExcelTaskRow> excelTaskRows) {
+        ExcelImport existingImport = entityManager.find(ExcelImport.class, fileHash);
+
+        if (existingImport != null) {
+            return OptionalInt.empty();
+        }
+
+        entityManager.persist(new ExcelImport(fileHash));
+
         List<Task> tasks = new ArrayList<>();
+
 
         for (ExcelTaskRow excelTaskRow : excelTaskRows) {
             Theme theme = themeRepository.findByName(excelTaskRow.themeName())
@@ -42,6 +57,8 @@ public class TaskImportServiceImpl implements TaskImportService{
             tasks.add(task);
         }
 
-        return taskRepository.saveAll(tasks);
+        taskRepository.saveAll(tasks);
+
+        return OptionalInt.of(tasks.size());
     }
 }

@@ -1,10 +1,9 @@
 package ru.taskbase.task.importer;
 
-import ru.taskbase.task.Task;
-
 import java.util.List;
+import java.util.OptionalInt;
 
 public interface TaskImportService {
 
-    List<Task> importTasks(List<ExcelTaskRow> excelTaskRows);
+    OptionalInt importTasks(String fileHash, List<ExcelTaskRow> rows);
 }

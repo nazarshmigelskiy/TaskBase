@@ -14,3 +14,7 @@ CREATE TABLE IF NOT EXISTS tasks (
  answer VARCHAR(3000),
  created_on TIMESTAMP NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS excel_imports (
+    file_hash VARCHAR(64) PRIMARY KEY
+);
