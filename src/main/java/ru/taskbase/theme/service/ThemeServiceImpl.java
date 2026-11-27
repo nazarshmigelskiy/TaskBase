@@ -12,6 +12,8 @@ import ru.taskbase.theme.dto.ThemeDto;
 import ru.taskbase.theme.repository.ThemeRepository;
 import ru.taskbase.util.OffsetPageRequest;
 
+import java.math.BigInteger;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -22,7 +24,8 @@ public class ThemeServiceImpl implements ThemeService {
     @Override
     @Transactional
     public ThemeDto create(NewThemeDto dto) {
-        return ThemeMapper.toDto(themeRepository.save(new Theme(null, dto.getName())));
+        Theme theme = ThemeMapper.toTheme(dto);
+        return ThemeMapper.toDto(themeRepository.save(theme));
     }
 
     @Override
@@ -37,10 +40,16 @@ public class ThemeServiceImpl implements ThemeService {
     @Override
     @Transactional(readOnly = true)
     public List<ThemeDto> getAll(int from, int size) {
-        OffsetPageRequest pageRequest = new OffsetPageRequest(
-                from, size, Sort.by(Sort.Direction.ASC, "name"));
+        Comparator<Theme> order = Comparator.comparing(
+                        Theme::getThemeNumber,
+                        Comparator.nullsLast(ThemeServiceImpl::compareThemeNumbers)
+                ).thenComparing(Theme::getName)
+                .thenComparing(Theme::getId);
 
-        return themeRepository.findAll(pageRequest).stream()
+        return themeRepository.findAll().stream()
+                .sorted(order)
+                .skip(from)
+                .limit(size)
                 .map(ThemeMapper::toDto)
                 .toList();
     }
@@ -53,5 +62,22 @@ public class ThemeServiceImpl implements ThemeService {
         );
 
         themeRepository.delete(theme);
+    }
+
+    private static int compareThemeNumbers(String left, String right) {
+        String[] leftParts = left.split("\\.");
+        String[] rightParts = right.split("\\.");
+        int commonLength = Math.min(leftParts.length, rightParts.length);
+
+        for (int i = 0; i < commonLength; i++) {
+            int order = new BigInteger(leftParts[i])
+                    .compareTo(new BigInteger(rightParts[i]));
+
+            if (order != 0) {
+                return order;
+            }
+        }
+
+        return Integer.compare(leftParts.length, rightParts.length);
     }
 }

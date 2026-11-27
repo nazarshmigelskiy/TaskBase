@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class TaskBaseApplication {
     public static void main(String[] args) {
         var context = SpringApplication.run(TaskBaseApplication.class, args);
-        if (context.getEnvironment().matchesProfiles("excel-import")) {
+        if (context.getEnvironment().matchesProfiles("excel-import", "kim-backfill")) {
             context.close();
         }
     }

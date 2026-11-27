@@ -29,7 +29,6 @@ public class NewTaskDto {
     private boolean used;
     @Positive
     private Integer sourceYear;
-    @Positive
     @Size(max = 3000)
     private String answer;
 }

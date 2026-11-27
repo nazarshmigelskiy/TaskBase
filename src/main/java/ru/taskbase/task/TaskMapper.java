@@ -7,6 +7,7 @@ import ru.taskbase.task.dto.TaskDto;
 @UtilityClass
 public class TaskMapper {
     public Task toTask(NewTaskDto newTask) {
+        KimRange range = KimRange.parse(newTask.getTaskNumber());
         return new Task(
                 null,
                 newTask.getDescription(),
@@ -16,7 +17,10 @@ public class TaskMapper {
                 newTask.isUsed(),
                 newTask.getSourceYear(),
                 newTask.getAnswer(),
-                null
+                null,
+                range.from(),
+                range.to(),
+                false
         );
     }
 
@@ -30,7 +34,8 @@ public class TaskMapper {
                 task.isUsed(),
                 task.getSourceYear(),
                 task.getAnswer(),
-                task.getCreatedOn()
+                task.getCreatedOn(),
+                task.getFavorite()
         );
     }
 }

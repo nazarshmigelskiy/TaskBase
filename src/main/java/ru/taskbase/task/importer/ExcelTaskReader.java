@@ -13,9 +13,16 @@ import java.util.regex.Pattern;
 public class ExcelTaskReader {
 
     private static final Pattern IMAGE_LINK = Pattern.compile(
-            "^HYPERLINK\\s*\\(\\s*\"([^\"]+)\"\\s*[,;)]",
+            "^HYPERLINK\\s*\\(\\s*\"([^\"]+)\"\\s*(?:[,;]\\s*\"([^\"]*)\"\\s*)?\\)\\s*$",
             Pattern.CASE_INSENSITIVE
     );
+
+    private static final Pattern IMAGE_COUNT = Pattern.compile(
+            "\\((\\d+)\\s+файл(?:а|ов)?\\)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    );
+
+    private record ImageLink(String path, int count) {}
 
     public List<ExcelTaskRow> read(Path file) throws IOException {
         try (Workbook workbook = WorkbookFactory.create(file.toFile(), null, true)) {
@@ -42,10 +49,12 @@ public class ExcelTaskReader {
             }
             int rowNumber = index + 1;
 
+            var imageLink = readImagePath(row.getCell(4), rowNumber);
+
             String theme = text(row, 1, formatter);
             String taskNumber = text(row, 2, formatter);
             String description = text(row, 3, formatter);
-            String imagePatch = readImagePath(row.getCell(4), rowNumber);
+            String imagePatch = imageLink.path;
             String answer = text(row, 5, formatter);
             String source = text(row, 6, formatter);
             String sourceYear = text(row, 7, formatter);
@@ -69,27 +78,38 @@ public class ExcelTaskReader {
                     answer,
                     source,
                     parseYear(sourceYear, rowNumber),
-                    imagePatch
+                    imagePatch,
+                    imageLink.count
             ));
         }
 
         return tasks;
     }
 
-    private String readImagePath(Cell cell, int rowNumber) {
+    private ImageLink readImagePath(Cell cell, int rowNumber) {
         if (cell == null || cell.getCellType() == CellType.BLANK) {
-            return null;
+            return new ImageLink(null, 0);
         }
         if (cell.getCellType() == CellType.STRING &&
                 cell.getStringCellValue().isBlank()) {
-            return null;
+            return new ImageLink(null, 0);
         }
 
         if (cell.getCellType() == CellType.FORMULA) {
             String formula = cell.getCellFormula();
             var matcher = IMAGE_LINK.matcher(formula);
             if (matcher.find()) {
-                return matcher.group(1);
+                String imagePath = matcher.group(1);
+                String label = matcher.group(2);
+
+                int imageCount = 1;
+                if (label != null) {
+                    var countMatcher = IMAGE_COUNT.matcher(label);
+                    if (countMatcher.find()) {
+                        imageCount = Integer.parseInt(countMatcher.group(1));
+                    }
+                }
+                return new ImageLink(imagePath, imageCount);
             }
         }
 

@@ -11,5 +11,6 @@ import lombok.Setter;
 @NoArgsConstructor
 public class ThemeDto {
     private Long id;
+    private String themeNumber;
     private String name;
 }

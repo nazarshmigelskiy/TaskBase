@@ -8,5 +8,6 @@ public record ExcelTaskRow(int rowNumber,
                            String answer,
                            String source,
                            Integer sourceYear,
-                           String imagePath) {
+                           String imagePath,
+                           Integer imageCount) {
 }

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ru" xmlns="http://www.w3.org/1999/html">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Новое задание</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+    <body>
+    <main class="task-page">
+        <a class="back-link task-action-button" href="/">← К списку заданий</a>
+
+        <form id="create-task-form" class="task-detail create-task-form">
+            <h1>Новое задание</h1>
+
+            <label class="filter-field">
+                Тема
+                <select id="create-theme" name="theme" required>
+                    <option value="">Выбери тему</option>
+                </select>
+            </label>
+
+            <label class="filter-field">
+                Номер КИМ
+                <input name="taskNumber" required maxlength="255" placeholder="Например, 9-12">
+            </label>
+
+            <label class="filter-field">
+                Условие
+                <textarea name="description" rows="6" required maxlength="5000"></textarea>
+            </label>
+
+            <label class="filter-field">
+                Ответ
+                <textarea name="answer" rows="4" maxlength="3000"></textarea>
+            </label>
+
+            <label class="filter-field">
+                Источник
+                <input name="source" maxlength="255">
+            </label>
+
+            <label class="filter-field">
+                Год источника
+                <input name="sourceYear" type="number" min="1" step="1">
+            </label>
+
+            <button class="task-action-button" type="submit" disabled>Сохранить</button>
+            <p id="create-status" role="status"></p>
+        </form>
+    </main>
+    <script>
+        const form = document.getElementById("create-task-form");
+        const themeSelect = document.getElementById("create-theme");
+        const notice = document.getElementById("create-status");
+        const saveButton = form.querySelector('button[type="submit"]');
+
+        async function loadThemes() {
+            const response = await fetch("/themes?from=0&size=50");
+
+            if (!response.ok) {
+                throw new Error(`Не удалось загрузить темы (${response.status})`);
+            }
+
+            const themes = await response.json();
+
+            for (const theme of themes) {
+                const option = document.createElement("option");
+                option.value = String(theme.id);
+                option.textContent = theme.themeNumber
+                    ? `${theme.themeNumber}. ${theme.name}`
+                    : theme.name;
+                themeSelect.append(option);
+            }
+
+            saveButton.disabled = false;
+        }
+
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+
+            const fields = new FormData(form);
+            const payload = {
+                theme: Number(fields.get("theme")),
+                taskNumber: fields.get("taskNumber").trim(),
+                description: fields.get("description").trim(),
+                answer: fields.get("answer").trim() || null,
+                source: fields.get("source").trim() || null,
+                sourceYear: fields.get("sourceYear") ? Number(fields.get("sourceYear")) : null,
+                used: false
+            };
+
+            saveButton.disabled = true;
+            notice.textContent = "";
+
+            try {
+                const response = await fetch("/tasks", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.message || `Ошибка сохранения (${response.status})`);
+                }
+
+                window.location.href = `/task.html?id=${result.id}`;
+            } catch (error) {
+                notice.textContent = error.message;
+                saveButton.disabled = false;
+            }
+        });
+
+        loadThemes().catch(error => {
+            notice.textContent = error.message;
+        });
+    </script>
+    </body>
+</html>

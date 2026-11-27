@@ -24,4 +24,5 @@ public class TaskDto {
     private String answer;
     @JsonFormat(pattern = TaskConstants.TIME_FORMAT_PATTERN)
     private LocalDateTime createdOn;
+    private boolean favorite;
 }

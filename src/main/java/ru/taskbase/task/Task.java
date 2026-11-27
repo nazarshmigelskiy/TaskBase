@@ -29,4 +29,10 @@ public class Task {
     private Integer sourceYear;
     private String answer;
     private LocalDateTime createdOn;
+    @Column(name = "kim_from")
+    private Integer kimFrom;
+    @Column(name = "kim_to")
+    private Integer kimTo;
+    private Boolean favorite;
+
 }
