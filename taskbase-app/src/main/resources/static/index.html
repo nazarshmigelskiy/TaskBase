@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Банк заданий по истории</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<main>
+    <div class="search-panel">
+    <header class="page-header">
+        <div class="page-brand">
+            <img src="/navIcon.svg" width="40" height="40" alt="">
+            <h1>Банк заданий по истории</h1>
+        </div>
+
+        <div class="search-actions">
+            <a class="task-action-button create-task-link" href="/new-task.html"
+               aria-label="Добавить задание" title="Добавить задание"></a>
+            <label class="favorite-toggle">
+                <input id="favorite-only" type="checkbox" form="search-form">
+                <span><span aria-hidden="true">★</span> Избранное</span>
+            </label>
+            <select id="used-filter" class="task-action-button"
+                    form="search-form" aria-label="Статус использования">
+                <option value="">Любой статус</option>
+                <option value="true">Использованные</option>
+                <option value="false">Неиспользованные</option>
+            </select>
+            <button id="reset-filters" class="task-action-button reset-filters" type="button">
+                Сбросить фильтры
+            </button>
+        </div>
+    </header>
+
+    <form id="search-form" role="search" aria-label="Фильтры заданий">
+        <select id="theme" aria-label="Тема">
+            <option value="">Все темы</option>
+        </select>
+
+        <input id="kim-number" type="number" min="1" step="1"
+               placeholder="Номер КИМ" aria-label="Номер КИМ">
+
+        <input id="source" type="search"
+               placeholder="Поиск по источнику" aria-label="Поиск по источнику">
+
+        <input id="search" type="search"
+               placeholder="Поиск по условию" aria-label="Поиск по условию">
+    </form>
+    </div>
+
+    <p id="notice" role="status">Загрузка…</p>
+    <ul id="tasks"></ul>
+    <nav class="pager" aria-label="Страницы заданий">
+        <div id="page-numbers" class="page-numbers"></div>
+
+        <div class="page-arrows">
+            <button id="previous-page" type="button"
+                    aria-label="Предыдущая страница" disabled>←</button>
+            <button id="next-page" type="button"
+                    aria-label="Следующая страница" disabled>→</button>
+        </div>
+    </nav>
+
+</main>
+
+<script>
+    const pageNumbers = document.getElementById("page-numbers");
+    const notice = document.getElementById("notice");
+    const list = document.getElementById("tasks");
+    const kimInput = document.getElementById("kim-number");
+    const sourceInput = document.getElementById("source");
+
+
+    const themeSelect = document.getElementById("theme");
+    const previousPageButton = document.getElementById("previous-page");
+    const nextPageButton = document.getElementById("next-page");
+
+    const pageSize = 10;
+    let from = 0;
+    let filters = { query: "", themeId: "", kimNumber: "", source: "", favorite: false, used: "" };
+
+    async function loadThemes() {
+        const response = await fetch("/themes?from=0&size=50");
+        if (!response.ok) {
+            throw new Error(`Не удалось загрузить темы (${response.status})`);
+        }
+
+        const themes = await response.json();
+
+        for (const theme of themes) {
+            const option = document.createElement("option");
+            option.value = String(theme.id);
+            option.textContent = theme.themeNumber
+                ? `${theme.themeNumber}. ${theme.name}`
+                : theme.name;
+            themeSelect.append(option);
+        }
+    }
+
+    let tasksRequest;
+
+    async function showTasks(pageFrom = 0) {
+        tasksRequest?.abort();
+        const request = new AbortController();
+        tasksRequest = request;
+        const { query, themeId, kimNumber, source, favorite, used } = filters;
+        const params = new URLSearchParams({
+            from: String(pageFrom),
+            size: String(pageSize)
+        });
+        if (query) {
+            params.set("q", query);
+        }
+        if (themeId) {
+            params.set("themeId", themeId);
+        }
+        if (kimNumber) {
+            params.set("kimNumber", kimNumber);
+        }
+        if (source) {
+            params.set("source", source);
+        }
+        if (favorite) {
+            params.set("favorite", "true");
+        }
+        if (used !== "") {
+            params.set("used", used);
+        }
+
+        const response = await fetch(`/tasks?${params}`, { signal: request.signal });
+
+        if (!response.ok) {
+            throw new Error(`Не удалось загрузить задания (${response.status})`);
+        }
+
+        const { items: tasks, total, attachmentsByTaskId } = await response.json();
+        if (pageFrom > 0 && pageFrom >= total) {
+            const lastPageFrom = Math.max(0, Math.ceil(total / pageSize) - 1) * pageSize;
+            return showTasks(lastPageFrom);
+        }
+        const listParams = new URLSearchParams(params);
+            listParams.delete("size");
+
+            if (pageFrom === 0) {
+                listParams.delete("from");
+            }
+
+            const listQuery = listParams.toString();
+            history.replaceState(null, "", listQuery ? `/?${listQuery}` : "/");
+        list.replaceChildren();
+
+        for (const task of tasks) {
+            const item = document.createElement("li");
+            const link = document.createElement("a");
+            const title = document.createElement("strong");
+            const preview = document.createElement("p");
+
+            item.className = "task-card";
+            link.className = "task-card-link";
+            const taskParams = new URLSearchParams(listParams);
+            taskParams.set("id", String(task.id));
+            link.href = `/task.html?${taskParams}`;
+            title.textContent = `№${task.id} · КИМ ${task.taskNumber}`;
+
+            preview.className = "task-description";
+            preview.textContent = task.description;
+
+            const header = document.createElement("div");
+            header.className = "task-card-header";
+
+            const statusGroup = document.createElement("div");
+            statusGroup.className = "task-card-status";
+            const sourceName = (task.source ?? "").trim();
+
+            if (sourceName) {
+                const sourceBadge = document.createElement("span");
+                sourceBadge.className = "task-source";
+                sourceBadge.textContent = `Источник: ${sourceName}`;
+                statusGroup.append(sourceBadge);
+            }
+
+            const usedButton = document.createElement("button");
+            usedButton.type = "button";
+            usedButton.className = "task-badge task-used-button";
+            usedButton.setAttribute("aria-label", "Использовано");
+
+            const favoriteButton = document.createElement("button");
+            favoriteButton.type = "button";
+            favoriteButton.className = "task-action-button favorite-button";
+            favoriteButton.setAttribute("aria-label", "Избранное");
+
+            function renderButtons() {
+                usedButton.dataset.used = String(task.used);
+                usedButton.textContent = task.used ? "Использовано" : "Не использовано";
+                usedButton.setAttribute("aria-pressed", String(task.used));
+
+                favoriteButton.textContent = task.favorite ? "★" : "☆";
+                favoriteButton.setAttribute("aria-pressed", String(task.favorite));
+            }
+
+            async function toggleFlag(field) {
+                usedButton.disabled = true;
+                favoriteButton.disabled = true;
+
+                try {
+                    const response = await fetch(`/tasks/${task.id}/${field}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ [field]: !task[field] })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`Не удалось сохранить отметку (${response.status})`);
+                    }
+                    const updated = await response.json();
+                    task[field] = updated[field];
+                    renderButtons();
+                    const leavesFavorites = field === "favorite" && filters.favorite && !task.favorite;
+                    const leavesUsedFilter = field === "used"
+                        && filters.used !== ""
+                        && filters.used !== String(task.used);
+
+                    if ((leavesFavorites || leavesUsedFilter) && tasksRequest === request) {
+                        await showTasks(from);
+                    }
+                } catch (error) {
+                    showError(error);
+                } finally {
+                    usedButton.disabled = false;
+                    favoriteButton.disabled = false;
+                }
+            }
+
+            renderButtons();
+            usedButton.addEventListener("click", () => toggleFlag("used"));
+            favoriteButton.addEventListener("click", () => toggleFlag("favorite"));
+            statusGroup.append(usedButton, favoriteButton);
+
+            link.append(title);
+            header.append(link, statusGroup);
+            item.append(header, preview);
+            const attachments = attachmentsByTaskId[task.id];
+            if (attachments?.length) {
+                const gallery = document.createElement("div");
+                gallery.className = "task-card-images";
+                for (const attachment of attachments) {
+                    const image = document.createElement("img");
+                    image.src = attachment.url;
+                    image.alt = attachment.originalName;
+                    image.loading = "lazy";
+                    gallery.append(image);
+                }
+                item.append(gallery);
+            }
+            const answerText = (task.answer ?? "").trim();
+            if (answerText) {
+                const answerButton = document.createElement("button");
+                answerButton.type = "button";
+                answerButton.className = "task-action-button task-answer-button";
+                answerButton.textContent = "Показать ответ";
+                answerButton.setAttribute("aria-expanded", "false");
+
+                const answer = document.createElement("p");
+                answer.id = `task-answer-${task.id}`;
+                answer.className = "task-answer";
+                answer.textContent = answerText;
+                answer.hidden = true;
+                answerButton.setAttribute("aria-controls", answer.id);
+
+                answerButton.addEventListener("click", () => {
+                    answer.hidden = !answer.hidden;
+                    answerButton.textContent = answer.hidden ? "Показать ответ" : "Скрыть ответ";
+                    answerButton.setAttribute("aria-expanded", String(!answer.hidden));
+                });
+                item.append(answerButton, answer);
+            }
+            list.append(item);
+        }
+
+        notice.textContent = tasks.length === 0 ? "Заданий пока нет." : "";
+        from = pageFrom;
+        previousPageButton.disabled = from === 0;
+        nextPageButton.disabled = from + pageSize >= total;
+        renderPageNumbers(total);
+    }
+
+    function renderPageNumbers(total) {
+    pageNumbers.replaceChildren();
+
+    const pageCount = Math.ceil(total / pageSize);
+    const currentPage = Math.floor(from / pageSize) + 1;
+    const visiblePages = [...new Set([1, currentPage - 1, currentPage, currentPage + 1, pageCount])]
+        .filter(page => page >= 1 && page <= pageCount)
+        .sort((a, b) => a - b);
+
+    let previousNumber = 0;
+
+    for (const page of visiblePages) {
+        if (page - previousNumber > 1) {
+            pageNumbers.append("…");
+        }
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = String(page);
+        button.setAttribute("aria-label", `Страница ${page}`);
+
+        if (page === currentPage) {
+            button.setAttribute("aria-current", "page");
+            button.disabled = true;
+        }
+
+        button.addEventListener("click", () => {
+            showTasks((page - 1) * pageSize).catch(showError);
+        });
+
+        pageNumbers.append(button);
+        previousNumber = page;
+    }
+}
+
+    const form = document.getElementById("search-form");
+    const search = document.getElementById("search");
+
+    const favoriteInput = document.getElementById("favorite-only");
+    const usedSelect = document.getElementById("used-filter");
+
+            let searchTimer;
+
+            function applyFilters() {
+                clearTimeout(searchTimer);
+
+                if (!kimInput.validity.valid) {
+                    notice.textContent = "Номер КИМ должен быть целым числом от 1.";
+                    return;
+                }
+
+                filters = readFilters();
+
+                showTasks(0).catch(showError);
+            }
+
+            function readFilters() {
+                return {
+                    query: search.value.trim(),
+                    themeId: themeSelect.value,
+                    kimNumber: kimInput.value,
+                    source: sourceInput.value.trim(),
+                    favorite: favoriteInput.checked,
+                    used: usedSelect.value
+                };
+            }
+
+            function scheduleSearch() {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(applyFilters, 250);
+            }
+
+            search.addEventListener("input", scheduleSearch);
+            sourceInput.addEventListener("input", scheduleSearch);
+            kimInput.addEventListener("input", scheduleSearch);
+
+            themeSelect.addEventListener("change", applyFilters);
+            favoriteInput.addEventListener("change", applyFilters);
+            usedSelect.addEventListener("change", applyFilters);
+            document.getElementById("reset-filters").addEventListener("click", () => {
+                form.reset();
+                applyFilters();
+            });
+
+            form.addEventListener("submit", event => {
+                event.preventDefault();
+                applyFilters();
+            });
+
+    previousPageButton.addEventListener("click", () => {
+        showTasks(from - pageSize).catch(showError);
+    });
+
+    nextPageButton.addEventListener("click", () => {
+        showTasks(from + pageSize).catch(showError);
+    });
+
+    function showError(error) {
+        if (error.name === "AbortError") return;
+        notice.textContent = error.message;
+    }
+
+    async function restoreList() {
+        const saved = new URLSearchParams(window.location.search);
+
+        await loadThemes();
+
+        search.value = saved.get("q") ?? "";
+        themeSelect.value = saved.get("themeId") ?? "";
+        kimInput.value = saved.get("kimNumber") ?? "";
+        sourceInput.value = saved.get("source") ?? "";
+        favoriteInput.checked = saved.get("favorite") === "true";
+        usedSelect.value = saved.get("used") ?? "";
+        filters = readFilters();
+
+        const offset = Number(saved.get("from"));
+        const validOffset = Number.isInteger(offset) && offset >= 0 && offset <= 2147483647;
+        await showTasks(validOffset ? offset : 0);
+    }
+
+    restoreList().catch(showError);
+</script>
+</script>
+</body>
+</html>

@@ -37,3 +37,17 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### TaskBase data ###
+/data/
+/data-backup-*/
+*.mv.db
+*.trace.db
+*.lock.db
+
+### Development ###
+/work/
+/.idea/
+
+### Distribution ###
+/dist/

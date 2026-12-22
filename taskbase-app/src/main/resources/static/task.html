@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Задание — TaskBase</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<main class="task-page">
+    <a id="back-to-tasks" class="back-link task-action-button" href="/">
+        ← К списку заданий
+    </a>
+
+    <article class="task-detail">
+        <header class="task-detail-header">
+            <h1 id="title">Задание</h1>
+            <span id="task-source" class="task-source"></span>
+        </header>
+        <p id="status" role="status">Загрузка…</p>
+        <div class="task-actions">
+            <span id="used-state" class="task-badge" role="status"></span>
+            <button id="favorite-button" class="task-action-button favorite-button"
+                    type="button" aria-label="Избранное" aria-pressed="false" disabled>☆</button>
+            <button id="used-button" class="task-action-button" type="button" disabled>
+                Изменить статус
+            </button>
+            <a id="edit-task" class="task-action-button" hidden>Редактировать</a>
+            <button id="delete-task" class="task-action-button delete-task-button" type="button" disabled>
+                Удалить задание
+            </button>
+        </div>
+        <p id="description"></p>
+        <div id="images"></div>
+        <p id="answer"></p>
+    </article>
+</main>
+
+<script>
+    const status = document.getElementById("status");
+    const images = document.getElementById("images");
+
+    async function getJson(url, options) {
+        const response = await fetch(url, options);
+        if (!response.ok) {
+            throw new Error(`Запрос ${url} вернул ошибку ${response.status}`);
+        }
+        return response.json();
+    }
+
+    async function showTask() {
+        const backParams = new URLSearchParams(window.location.search);
+            const taskId = backParams.get("id");
+            backParams.delete("id");
+
+            const backQuery = backParams.toString();
+            document.getElementById("back-to-tasks").href = backQuery ? `/?${backQuery}` : "/";
+
+        if (!taskId) {
+            status.textContent = "Укажи ID задания в адресе, например ?id=6.";
+            return;
+        }
+
+        const taskUrl = `/tasks/${encodeURIComponent(taskId)}`;
+        const task = await getJson(taskUrl);
+        const editLink = document.getElementById("edit-task");
+        editLink.href = `/new-task.html${window.location.search}`;
+        editLink.hidden = false;
+        document.getElementById("title").textContent = `№${task.id}`;
+        const sourceName = (task.source ?? "").trim();
+        document.getElementById("task-source").textContent =
+            sourceName ? `Источник: ${sourceName}` : "";
+        document.getElementById("description").textContent = task.description;
+        const answer = (task.answer ?? "").trim();
+        document.getElementById("answer").textContent =
+        answer ? `Ответ:\n\n${answer}` : "Ответ пока не добавлен.";
+
+        const attachments = await getJson(`${taskUrl}/attachments`);
+        for (const attachment of attachments) {
+            const image = document.createElement("img");
+            image.src = attachment.url;
+            image.alt = attachment.originalName;
+            images.append(image);
+        }
+
+        status.textContent = "";
+
+        const deleteButton = document.getElementById("delete-task");
+        const backLink = document.getElementById("back-to-tasks");
+
+        deleteButton.disabled = false;
+        deleteButton.addEventListener("click", async () => {
+            if (!window.confirm(`Удалить задание №${task.id} вместе с изображениями?`)) {
+                return;
+            }
+
+            deleteButton.disabled = true;
+            status.textContent = "";
+
+            try {
+                const response = await fetch(taskUrl, { method: "DELETE" });
+
+                if (!response.ok) {
+                    throw new Error(`Не удалось удалить задание (${response.status})`);
+                }
+
+                window.location.replace(backLink.href);
+            } catch (error) {
+                status.textContent = error.message;
+                deleteButton.disabled = false;
+            }
+        });
+
+        const usedState = document.getElementById("used-state");
+        const usedButton = document.getElementById("used-button");
+        let used = task.used;
+
+        function renderUsed() {
+            usedState.dataset.used = String(used);
+            usedState.textContent = used ? "Использовано" : "Не использовано";
+            usedButton.textContent = used ? "Снять отметку" : "Отметить как использованное";
+        }
+
+        renderUsed();
+        usedButton.disabled = false;
+
+        usedButton.addEventListener("click", async () => {
+            usedButton.disabled = true;
+            status.textContent = "";
+
+            try {
+                const updatedTask = await getJson(`${taskUrl}/used`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ used: !used })
+                });
+
+                used = updatedTask.used;
+                renderUsed();
+            } catch (error) {
+                status.textContent = error.message;
+            } finally {
+                usedButton.disabled = false;
+            }
+        });
+
+        const favoriteButton = document.getElementById("favorite-button");
+            let favorite = task.favorite;
+
+            function renderFavorite() {
+                favoriteButton.textContent = favorite ? "★" : "☆";
+                favoriteButton.setAttribute("aria-pressed", String(favorite));
+            }
+
+            renderFavorite();
+            favoriteButton.disabled = false;
+
+            favoriteButton.addEventListener("click", async () => {
+                favoriteButton.disabled = true;
+                status.textContent = "";
+
+                try {
+                    const updatedTask = await getJson(`${taskUrl}/favorite`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ favorite: !favorite })
+                    });
+
+                    favorite = updatedTask.favorite;
+                    renderFavorite();
+                } catch (error) {
+                    status.textContent = error.message;
+                } finally {
+                    favoriteButton.disabled = false;
+                }
+            });
+    }
+
+    showTask().catch(error => {
+        status.textContent = error.message;
+    });
+</script>
+</body>
+</html>

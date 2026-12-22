@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ru" xmlns="http://www.w3.org/1999/html">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Новое задание</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+    <body>
+    <main class="task-page">
+        <a id="form-back" class="back-link task-action-button" href="/">← К списку заданий</a>
+
+        <form id="create-task-form" class="task-detail create-task-form">
+            <h1 id="form-title">Новое задание</h1>
+
+            <label class="filter-field">
+                Тема
+                <select id="create-theme" name="theme" required>
+                    <option value="">Выбери тему</option>
+                </select>
+            </label>
+
+            <label class="filter-field">
+                Номер КИМ
+                <input name="taskNumber" required maxlength="255" placeholder="Например, 9-12">
+            </label>
+
+            <label class="filter-field">
+                Условие
+                <textarea name="description" rows="6" required maxlength="5000"></textarea>
+            </label>
+
+            <label class="filter-field">
+                Ответ
+                <textarea name="answer" rows="4" maxlength="3000"></textarea>
+            </label>
+
+            <label class="filter-field">
+                Источник
+                <input name="source" maxlength="255">
+            </label>
+
+            <label class="filter-field">
+                Год источника
+                <input name="sourceYear" type="number" min="1" step="1">
+            </label>
+            <div id="current-task-images" class="edit-image-list"
+                 role="group" aria-label="Текущие изображения" hidden></div>
+            <label class="filter-field">
+                Изображения
+                <input id="task-images" name="images" type="file"
+                       accept="image/png,image/jpeg" aria-describedby="task-images-hint" multiple>
+                <span id="task-images-hint" hidden>Выбранные файлы заменят все текущие изображения.</span>
+            </label>
+            <button class="task-action-button" type="submit" disabled>Сохранить</button>
+            <p id="create-status" role="status"></p>
+        </form>
+    </main>
+    <script>
+        const form = document.getElementById("create-task-form");
+        const themeSelect = document.getElementById("create-theme");
+        const notice = document.getElementById("create-status");
+        const saveButton = form.querySelector('button[type="submit"]');
+        const imageInput = document.getElementById("task-images");
+        const params = new URLSearchParams(window.location.search);
+        const taskId = params.get("id");
+        const taskUrl = taskId ? `/tasks/${encodeURIComponent(taskId)}` : null;
+
+        async function loadThemes() {
+            const size = 50;
+
+            for (let from = 0; ; from += size) {
+                const response = await fetch(`/themes?from=${from}&size=${size}`);
+                if (!response.ok) {
+                    throw new Error(`Не удалось загрузить темы (${response.status})`);
+                }
+
+                const themes = await response.json();
+                for (const theme of themes) {
+                    const option = document.createElement("option");
+                    option.value = String(theme.id);
+                    option.textContent = theme.themeNumber
+                        ? `${theme.themeNumber}. ${theme.name}`
+                        : theme.name;
+                    themeSelect.append(option);
+                }
+
+                if (themes.length < size) {
+                    return;
+                }
+            }
+        }
+
+        async function loadForm() {
+            if (taskUrl) {
+                document.title = "Редактирование задания";
+                document.getElementById("form-title").textContent = document.title;
+                document.getElementById("task-images-hint").hidden = false;
+                const backLink = document.getElementById("form-back");
+                backLink.href = `/task.html?${params}`;
+                backLink.textContent = "← К заданию";
+            }
+
+            await loadThemes();
+
+            if (taskUrl) {
+                const response = await fetch(taskUrl);
+                if (!response.ok) {
+                    throw new Error(`Не удалось загрузить задание (${response.status})`);
+                }
+
+                const task = await response.json();
+                for (const name of ["taskNumber", "description", "answer", "source", "sourceYear"]) {
+                    form.elements.namedItem(name).value = task[name] ?? "";
+                }
+                themeSelect.value = String(task.themeId);
+                await loadCurrentImages();
+            }
+
+            saveButton.disabled = false;
+        }
+
+        async function loadCurrentImages() {
+            const response = await fetch(taskUrl + "/attachments");
+            if (!response.ok) {
+                throw new Error(`Не удалось загрузить список изображений (${response.status})`);
+            }
+
+            const attachments = await response.json();
+            const preview = document.getElementById("current-task-images");
+            for (const attachment of attachments) {
+                const image = document.createElement("img");
+                image.src = attachment.url;
+                image.alt = attachment.originalName;
+                preview.append(image);
+            }
+            preview.hidden = attachments.length === 0;
+        }
+
+        function saveTask(payload, themeId) {
+            if (taskUrl && imageInput.files.length === 0) {
+                return fetch(taskUrl, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ...payload, themeId })
+                });
+            }
+
+            const body = new FormData();
+            const task = taskUrl ? { ...payload, themeId } : { ...payload, theme: themeId, used: false };
+            body.append("task", new Blob([
+                JSON.stringify(task)
+            ], { type: "application/json" }));
+
+            for (const file of imageInput.files) {
+                body.append("images", file);
+            }
+
+            return fetch(taskUrl ?? "/tasks", { method: taskUrl ? "PUT" : "POST", body });
+        }
+
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            if (saveButton.disabled) {
+                return;
+            }
+
+            const fields = new FormData(form);
+            const themeId = Number(fields.get("theme"));
+            const sourceYear = fields.get("sourceYear");
+            const payload = {
+                taskNumber: fields.get("taskNumber").trim(),
+                description: fields.get("description").trim(),
+                answer: fields.get("answer").trim() || null,
+                source: fields.get("source").trim() || null,
+                sourceYear: sourceYear ? Number(sourceYear) : null
+            };
+
+            saveButton.disabled = true;
+            notice.textContent = "";
+
+            try {
+                const response = await saveTask(payload, themeId);
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => null);
+                    throw new Error(error?.message || `Ошибка сохранения (${response.status})`);
+                }
+
+                const result = await response.json();
+                params.set("id", String(result.id));
+                window.location.href = `/task.html?${params}`;
+            } catch (error) {
+                notice.textContent = error.message;
+                saveButton.disabled = false;
+            }
+        });
+
+        loadForm().catch(error => {
+            notice.textContent = error.message;
+        });
+    </script>
+    </body>
+</html>
